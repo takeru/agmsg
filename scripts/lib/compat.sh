@@ -85,6 +85,23 @@ compat_get_cmdline() {
   esac
 }
 
+# Strip the directory part of a path read from `ps`. NOT `xargs basename`:
+# xargs word-splits its input, so an executable path containing a space reaches
+# basename as two arguments and basename reads the second as a SUFFIX — for
+# "/Users/u/Library/Application Support/.../MacOS/claude" it prints
+# "Application". Every consumer then sees a command name that matches nothing.
+# That is not hypothetical: it is where the macOS Claude Code desktop app
+# installs, so agmsg_pid_is_agent never recognizes it, agmsg_agent_pid returns
+# empty, instance ids degrade to the bare session_id, no cc-instance.<pid> is
+# written, and agmsg_instance_alive then reads every actas lock owner as dead —
+# locks are GC'd as stale the moment they are taken, and actas silently stops
+# being exclusive. Parameter expansion has no such splitting.
+_compat_basename_line() {
+  local line="$1"
+  [ -n "$line" ] || return 1
+  printf '%s\n' "${line##*/}"
+}
+
 # Get the bare command name of a process.  Replaces: ps -o comm= -p <pid>
 compat_get_comm() {
   local pid="$1"
@@ -93,7 +110,7 @@ compat_get_comm() {
   case "$_agmsg_platform" in
     msys)
       if [ -z "${_AGMSG_COMPAT_NO_PROC:-}" ] && [ -r "/proc/$pid/cmdline" ]; then
-        tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null | head -1 | xargs basename 2>/dev/null
+        _compat_basename_line "$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null | head -1)"
       else
         local winpid cim_result
         winpid=$(_compat_get_winpid "$pid")
@@ -106,11 +123,11 @@ compat_get_comm() {
             return
           fi
         fi
-        ps -l -p "$pid" 2>/dev/null | awk 'NR==2{print $NF}' | xargs basename 2>/dev/null
+        _compat_basename_line "$(ps -l -p "$pid" 2>/dev/null | awk 'NR==2{print $NF}')"
       fi
       ;;
     *)
-      ps -o comm= -p "$pid" 2>/dev/null | xargs basename 2>/dev/null
+      _compat_basename_line "$(ps -o comm= -p "$pid" 2>/dev/null)"
       ;;
   esac
 }
