@@ -213,6 +213,26 @@ if [ -n "$ACTIVE_NAME" ]; then
   PAIRS=$(printf '%s\n' "$PAIRS" | awk -v n="$ACTIVE_NAME" -F'\t' 'NF >= 2 && $2 == n')
 fi
 
+# #300: with no 4th <agent> arg this watcher subscribes to EVERY identity
+# registered for (project, type), so a message addressed to one role is
+# delivered into a session acting as another — or as none. When the
+# explicit-actas policy is on, refuse to start instead of subscribing wide.
+# The locks below cannot substitute for this: they only exclude roles some
+# OTHER live session already claimed, and an unclaimed role stays wide open.
+# Off by default (identity.require_actas unset/false) — one config read, no
+# behaviour change. Printed on stdout, not stderr, because the host agent is
+# notified of the watcher's stdout and must see why nothing is arriving.
+if [ -z "$ACTIVE_NAME" ] && [ -n "$PAIRS" ]; then
+  # shellcheck disable=SC1091
+  source "$SCRIPT_DIR/lib/require-actas.sh"
+  if agmsg_require_actas_active "$PROJECT_PATH" "$AGENT_TYPE"; then
+    _names=$(printf '%s\n' "$PAIRS" | cut -f2 | paste -sd, -)
+    echo "agmsg watch: refusing to start an unnamed watcher — identity.require_actas is on and this project registers: $_names"
+    echo "agmsg watch: run \`/agmsg actas <name>\` in this session. That claims the role and relaunches this watcher scoped to it. Until then this session receives nothing."
+    exit 0
+  fi
+fi
+
 # Honor actas exclusivity locks. A (team, agent) pair currently owned by
 # another live session is removed from this watcher's subscription so
 # messages addressed to that role only reach the owning session. Pairs we

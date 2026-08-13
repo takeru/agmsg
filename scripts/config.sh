@@ -142,6 +142,18 @@ delivery:
   turn:
     # Stop hook cooldown, seconds. Legacy alias: hook.check_interval
     check_interval: 60
+
+identity:
+  # Require a session to declare its identity with `actas` before it can
+  # receive or send. See docs/actas.md and docs/adr/0005-explicit-actas-identity.md.
+  #   false — historical behaviour: a watcher started without an <agent> name
+  #           receives for every identity registered to (project, type), and
+  #           send.sh accepts any roster name as <from>.
+  #   auto  — enforce only where more than one identity shares a
+  #           (project, type). Single-identity projects are unaffected.
+  #   true  — always enforce.
+  # Per-process override: AGMSG_REQUIRE_ACTAS=1|true|auto|0|false
+  require_actas: false
 YAML
 }
 

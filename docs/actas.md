@@ -61,6 +61,43 @@ To pick up a role added after a CC launched (without switching to it exclusively
 
 The send side mirrors this: every `send.sh` call from this CC uses the active role as the `from` agent, whether that's the implicit one (default) or the one set by the most recent `actas`.
 
+## Requiring `actas` — `identity.require_actas`
+
+Everything above is opt-in: the default is the wide behaviour, and a session that never runs `actas` receives every role's mail and sends under whatever name it picked. `identity.require_actas` makes the declaration mandatory instead. See [ADR-0005](adr/0005-explicit-actas-identity.md) for the reasoning.
+
+```bash
+~/.agents/skills/agmsg/scripts/config.sh set identity.require_actas auto   # or: true / false
+```
+
+or `/agmsg config set identity.require_actas auto` from an agent session.
+
+| Value | Effect |
+|---|---|
+| `false` (default) | Unchanged behaviour. |
+| `auto` | Enforced only where more than one identity shares a `(project, type)` — i.e. only where an undeclared session is ambiguous. Single-identity projects are untouched. |
+| `true` | Always enforced. |
+
+`AGMSG_REQUIRE_ACTAS=1|true|auto|0|false` overrides the config for one process.
+
+Where it bites:
+
+- **SessionStart** prints a declare-first directive naming the registered identities, instead of a Monitor command.
+- **`watch.sh`** refuses to start when launched without the 4th `<agent>` argument, so nothing subscribes wide.
+- **`send.sh`** refuses a `<from>` this session never declared. `--force` bypasses it, as it already does for the roster check.
+
+Ownership is proven by the role→session record (`run/role-session.<team>__<agent>`) matched against the caller's own session token — `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, or an explicit `AGMSG_SESSION_ID`. Both `actas-claim.sh` and `codex-record-session.sh` write that record, so the send gate works on Codex too, where there is no lock to check (see the caveat below). A live lock held by another instance still overrides a matching record.
+
+Refusals name the reason:
+
+| Verdict | Meaning |
+|---|---|
+| `undeclared` | No session has claimed the role. Run `actas` first. |
+| `other:<sid>` | Another session's record names the role — send under your own name. |
+| `locked:<owner>` | Your record matches but a live lock says otherwise; re-run `actas`. |
+| `no-token` | This runtime exposes no session id, so ownership cannot be verified. Set `AGMSG_SESSION_ID` or pass `--force`. |
+
+One limit worth knowing: a wide watcher that was already running when the policy was enabled keeps running wide until it restarts, because `watch.sh` resolves its subscription only at startup.
+
 ## Codex caveat
 
 On Codex, `$agmsg actas <name>` is **send-side only** for this session. Codex slash commands don't see a stable `session_id`, so they can't claim a peer-visible exclusivity lock — Claude Code peers will still subscribe to `<name>`.
