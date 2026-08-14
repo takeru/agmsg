@@ -67,6 +67,41 @@ if [ "$FORCE" -ne 1 ]; then
 
   _agmsg_roster_check "from" "$FROM" || exit 1
   _agmsg_roster_check "to" "$TO" || exit 1
+
+  # #753: the roster check above proves only that <from> is a NAME registered in
+  # the team — not that this session is the one entitled to speak under it. When
+  # the explicit-actas policy is on, additionally require that the calling
+  # session declared <from> via `actas`. Off by default (identity.require_actas
+  # unset/false), in which case this block costs one config read and changes
+  # nothing. --force bypasses it exactly as it bypasses the roster check.
+  SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+  # shellcheck disable=SC1091
+  source "$SCRIPT_DIR/lib/require-actas.sh"
+  if [ "$(agmsg_require_actas_setting)" != "false" ]; then
+    # shellcheck disable=SC1091
+    source "$SCRIPT_DIR/lib/actas-lock.sh"   # enables the lock second-gate
+    if agmsg_require_actas_active_for_role "$TEAM" "$FROM"; then
+      _verdict="$(agmsg_actas_verdict "$TEAM" "$FROM" || true)"
+      case "$_verdict" in
+        ok) ;;
+        no-token)
+          echo "Error: cannot send as '$FROM' — this runtime exposes no session id, so ownership of the name is unverifiable and identity.require_actas is on. Set AGMSG_SESSION_ID to this session's id, or pass --force." >&2
+          exit 1 ;;
+        undeclared)
+          echo "Error: cannot send as '$FROM' — no session has declared that role. Run \`/agmsg actas $FROM\` in this session first (identity.require_actas is on), or pass --force." >&2
+          exit 1 ;;
+        other:*)
+          echo "Error: cannot send as '$FROM' — that role is held by session ${_verdict#other:}, not this one. Run \`/agmsg actas <your own name>\` and send under it (identity.require_actas is on), or pass --force." >&2
+          exit 1 ;;
+        locked:*)
+          echo "Error: cannot send as '$FROM' — a live actas lock on it is held by ${_verdict#locked:}. This session's role record is stale; re-run \`/agmsg actas $FROM\` (identity.require_actas is on), or pass --force." >&2
+          exit 1 ;;
+        *)
+          echo "Error: cannot send as '$FROM' — ownership check returned an unexpected verdict '$_verdict'. Pass --force to bypass." >&2
+          exit 1 ;;
+      esac
+    fi
+  fi
 fi
 
 # Escape EVERY interpolated value as a SQL string literal, not just body: a

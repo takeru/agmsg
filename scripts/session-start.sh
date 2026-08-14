@@ -319,6 +319,31 @@ EOF
   exit 0
 fi
 
+# #300: no role resolved for this session, so the directive below would arm a
+# watcher that receives for EVERY identity registered to this (project, type).
+# Under the explicit-actas policy, emit a declare-first directive instead — the
+# session starts deaf on purpose, and `actas` is what arms it. Off by default
+# (identity.require_actas unset/false): the generic directive follows unchanged.
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/lib/require-actas.sh"
+if agmsg_require_actas_active "$PROJECT" "$TYPE"; then
+  ROSTER=$(printf '%s\n' "$PAIRS" | cut -f2 | paste -sd, -)
+  cat <<EOF
+AGMSG: this session has NO declared agmsg identity, and identity.require_actas
+is on — so do NOT start a Monitor yet. An unnamed watcher would receive messages
+addressed to every identity registered here, and sends would go out under a name
+this session never claimed.
+
+Registered identities for this project: ${ROSTER:-none}
+
+Before using agmsg in this session, run \`/agmsg actas <name>\` — ask the user
+which name this session should be when the task does not make it obvious. That
+flow claims the role's exclusivity lock and starts the Monitor scoped to it;
+until it runs, this session neither receives nor sends agmsg messages.
+EOF
+  exit 0
+fi
+
 WATCH_COMMAND="$(printf '%q %q %q %q' "$WATCH" "$INSTANCE_ID" "$PROJECT" "$TYPE")"
 
 cat <<EOF

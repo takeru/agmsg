@@ -19,6 +19,8 @@ Otherwise, run: `~/.agents/skills/__SKILL_NAME__/scripts/whoami.sh "$(pwd)" code
 
 Do not use POSIX `'"'"'` quote splicing in PowerShell; it can leave the `-lc` payload unterminated. Windows PowerShell 5.1 strips the embedded double quotes when passing the payload, so `"$(pwd)"` arrives unquoted — fine unless the current directory contains spaces; prefer PowerShell 7.3+ if it does. If Git Bash is installed elsewhere, replace the executable path above with its actual path.
 
+**When the explicit-actas policy is on, a name from `whoami.sh` is a CANDIDATE, not this session's identity.** The policy is on when `~/.agents/skills/__SKILL_NAME__/scripts/config.sh get identity.require_actas false` prints `true`, or prints `auto` and this project has more than one registered identity. Under it, claim a name through the **actas** flow below before any `send.sh`: `send.sh` refuses a `<from>` this session never claimed. On codex the ownership proof is the role→session record that step 5 of the actas flow writes (`codex-record-session.sh`), so do not skip that step — without it this session cannot send under the name. If the record cannot be written (the thread id is ambiguous), `send.sh` will say so; re-run the actas flow rather than passing `--force`.
+
 Four possible outputs:
 
 **A) Single identity:**

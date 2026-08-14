@@ -12,6 +12,8 @@ If you already know your AGENT and TEAMS from a previous `/__SKILL_NAME__` call 
 
 Otherwise, run: `~/.agents/skills/__SKILL_NAME__/scripts/whoami.sh "$(pwd)" claude-code`
 
+**When the explicit-actas policy is on, a name from `whoami.sh` is a CANDIDATE, not this session's identity.** The policy is on when `~/.agents/skills/__SKILL_NAME__/scripts/config.sh get identity.require_actas false` prints `true`, or prints `auto` and this project has more than one registered identity. Under it, claim a name through the **actas** flow below before any `send.sh` or Monitor: `send.sh` refuses a `<from>` this session never claimed, and a watcher started without a name refuses to run. You will also see it at session start — the SessionStart directive says "this session has NO declared agmsg identity" instead of handing you a Monitor command.
+
 Four possible outputs:
 
 **A) Single identity:**
